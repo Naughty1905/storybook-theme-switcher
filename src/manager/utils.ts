@@ -1,42 +1,70 @@
 import { addons } from 'storybook/manager-api';
+import {
+  applyDocumentTheme,
+  getPrefersDark,
+  getThemeColorScheme,
+  readStorageItem,
+  writeStorageItem,
+  type ColorScheme
+} from '../browser';
 import { resolveTheme } from '../resolveTheme';
 import type { Theme } from '../types';
+
+export interface ApplyPreviewThemeOptions {
+  /** Whether to persist the resolved theme class in localStorage. Default: true */
+  persist?: boolean;
+  /** Native color-scheme value to set on the preview documentElement */
+  colorScheme?: ColorScheme;
+}
 
 export const applyManagerTheme = (theme: Theme): void => {
   addons.setConfig({
     theme: theme.storybookTheme as any
   });
 
-  const isDark = theme.storybookTheme.base === 'dark';
+  const colorScheme = getThemeColorScheme(theme);
+  const isDark = colorScheme === 'dark';
   document.body.classList.toggle('dark', isDark);
   document.documentElement.classList.toggle('dark', isDark);
-  document.documentElement.setAttribute('data-theme', theme.class);
+  applyDocumentTheme(document, theme.class, colorScheme);
 };
 
-export const applyPreviewTheme = (themeClass: string, storageKey: string): void => {
-  localStorage.setItem(`${storageKey}-class`, themeClass);
-  
-  const previewIframe = document.getElementById('storybook-preview-iframe') as HTMLIFrameElement;
+export const applyPreviewTheme = (
+  themeClass: string,
+  storageKey: string,
+  options: ApplyPreviewThemeOptions = {}
+): void => {
+  const { persist = true, colorScheme = getThemeColorScheme(null, themeClass) } = options;
+
+  if (persist) {
+    writeStorageItem(`${storageKey}-class`, themeClass);
+  }
+
+  const previewIframe = document.getElementById('storybook-preview-iframe') as HTMLIFrameElement | null;
   if (previewIframe?.contentWindow) {
     const previewDoc = previewIframe.contentDocument || previewIframe.contentWindow.document;
-    if (previewDoc) {
-      previewDoc.documentElement.setAttribute('data-theme', themeClass);
+    if (previewDoc?.documentElement) {
+      applyDocumentTheme(previewDoc, themeClass, colorScheme);
     }
-    
-    previewIframe.contentWindow.postMessage({
-      type: 'sb-theme-switcher:theme-change',
-      themeClass
-    }, '*');
+
+    previewIframe.contentWindow.postMessage(
+      {
+        type: 'sb-theme-switcher:theme-change',
+        themeClass,
+        colorScheme
+      },
+      '*'
+    );
   }
 };
 
 export const getInitialTheme = (themes: Theme[], storageKey: string, defaultThemeId?: string): Theme => {
   const theme = resolveTheme({
-    savedId: localStorage.getItem(storageKey),
-    savedClass: localStorage.getItem(`${storageKey}-class`),
+    savedId: readStorageItem(storageKey),
+    savedClass: readStorageItem(`${storageKey}-class`),
     themes,
     defaultThemeId,
-    prefersDark: window.matchMedia('(prefers-color-scheme: dark)').matches
+    prefersDark: getPrefersDark()
   });
 
   // Callers only invoke this with a non-empty themes array.
@@ -52,19 +80,20 @@ export const observePreviewIframe = (storageKey: string, themes: Theme[], defaul
     // whatever theme was current when the listener was first attached.
     const checkTheme = () => {
       const theme = resolveTheme({
-        savedId: localStorage.getItem(storageKey),
-        savedClass: localStorage.getItem(`${storageKey}-class`),
+        savedId: readStorageItem(storageKey),
+        savedClass: readStorageItem(`${storageKey}-class`),
         themes,
         defaultThemeId,
-        prefersDark: window.matchMedia('(prefers-color-scheme: dark)').matches
+        prefersDark: getPrefersDark()
       });
       if (!theme) return;
 
       const previewDoc = iframe.contentDocument || iframe.contentWindow?.document;
       if (previewDoc?.documentElement) {
         const currentTheme = previewDoc.documentElement.getAttribute('data-theme');
-        if (currentTheme !== theme.class) {
-          applyPreviewTheme(theme.class, storageKey);
+        const colorScheme = getThemeColorScheme(theme);
+        if (currentTheme !== theme.class || previewDoc.documentElement.style.colorScheme !== colorScheme) {
+          applyPreviewTheme(theme.class, storageKey, { persist: false, colorScheme });
         }
       }
     };
@@ -74,7 +103,7 @@ export const observePreviewIframe = (storageKey: string, themes: Theme[], defaul
   };
 
   const observer = new MutationObserver(() => {
-    const iframe = document.getElementById('storybook-preview-iframe') as HTMLIFrameElement;
+    const iframe = document.getElementById('storybook-preview-iframe') as HTMLIFrameElement | null;
     if (iframe && iframe !== lastIframe) {
       lastIframe = iframe;
       applyThemeToIframe(iframe);
@@ -83,7 +112,7 @@ export const observePreviewIframe = (storageKey: string, themes: Theme[], defaul
 
   observer.observe(document.body, { childList: true, subtree: true });
 
-  const initialIframe = document.getElementById('storybook-preview-iframe') as HTMLIFrameElement;
+  const initialIframe = document.getElementById('storybook-preview-iframe') as HTMLIFrameElement | null;
   if (initialIframe) {
     lastIframe = initialIframe;
     applyThemeToIframe(initialIframe);

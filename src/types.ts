@@ -46,6 +46,13 @@ export interface ThemeSwitcherLabels {
 }
 
 /**
+ * Toolbar section where the theme switcher button is placed.
+ * - `'left'` registers under Storybook's `TOOL` slot (default).
+ * - `'right'` registers under Storybook's `TOOLEXTRA` slot.
+ */
+export type ToolbarPlacement = 'left' | 'right';
+
+/**
  * Plugin configuration options
  */
 export interface ThemeSwitcherOptions {
@@ -57,4 +64,6 @@ export interface ThemeSwitcherOptions {
   storageKey?: string;
   /** Optional overrides for the toolbar strings */
   labels?: ThemeSwitcherLabels;
+  /** Toolbar section where the button is placed. Default: 'left' */
+  placement?: ToolbarPlacement;
 }

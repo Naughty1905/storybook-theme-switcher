@@ -43,4 +43,10 @@ describe('serializeOptions', () => {
     );
     expect(result.labels).toEqual({ switchTheme: 'Переключить тему' });
   });
+
+  it('passes valid placement through and drops unknown values', () => {
+    expect(JSON.parse(serializeOptions({ themes, placement: 'right' }) as string).placement).toBe('right');
+    expect(JSON.parse(serializeOptions({ themes, placement: 'left' }) as string).placement).toBe('left');
+    expect(JSON.parse(serializeOptions({ themes, placement: 'center' }) as string)).not.toHaveProperty('placement');
+  });
 });

@@ -5,6 +5,18 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.2.0] - 2026-12-16
+
+### Added
+- Live OS `prefers-color-scheme` tracking in both manager and preview (`iframe.html`): when no manual choice is saved and `defaultTheme` is omitted, changing the system color scheme updates manager UI, preview and docs automatically without overwriting `localStorage`.
+- Native `color-scheme: light | dark` on `document.documentElement` in both manager and preview so browser scrollbars and form controls match the active theme.
+- `placement?: 'left' | 'right'` option (`ToolbarPlacement`) to place the toolbar control in Storybook's left `TOOL` section (default) or right `TOOLEXTRA` section.
+- Graceful `try/catch` guards around `localStorage` and `matchMedia` for embedded/sandboxed previews.
+
+### Fixed
+- Initial automatic preview sync (`observePreviewIframe`) no longer writes `<storageKey>-class` into `localStorage` before the user manually selects a theme — previously this pinned the initial system/default theme as a manual override.
+- Clearing `localStorage` in another tab (`storage` event with `key === null` or removed keys) now resyncs both manager and preview back to `defaultTheme` / system preference.
+
 ## [1.1.0] - 2026-10-13
 
 ### Added

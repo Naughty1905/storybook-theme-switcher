@@ -1,5 +1,6 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { addons, types, useStorybookApi } from 'storybook/manager-api';
+import { getThemeColorScheme, subscribeColorScheme, writeStorageItem } from '../browser';
 import { ADDON_ID, TOOL_ID, DEFAULT_STORAGE_KEY } from '../constants';
 import { getWindowOptions } from '../options';
 import { resolveLabels } from '../labels';
@@ -7,19 +8,27 @@ import type { Theme } from '../types';
 import { ThemeSwitcher } from './ThemeSwitcher';
 import { getInitialTheme, applyManagerTheme, applyPreviewTheme, observePreviewIframe } from './utils';
 
+const EMPTY_THEMES: Theme[] = [];
+
 const ThemeSwitcherTool = () => {
   const api = useStorybookApi();
   const options = getWindowOptions();
-  const themes = options?.themes || [];
+  const themes = options?.themes ?? EMPTY_THEMES;
   const storageKey = options?.storageKey || DEFAULT_STORAGE_KEY;
+  const defaultTheme = options?.defaultTheme;
 
   const [currentTheme, setCurrentTheme] = useState<Theme | null>(() =>
-    themes.length >= 2 ? getInitialTheme(themes, storageKey, options?.defaultTheme) : null
+    themes.length >= 2 ? getInitialTheme(themes, storageKey, defaultTheme) : null
   );
+  const currentThemeIdRef = useRef<string | null>(currentTheme?.id ?? null);
+  currentThemeIdRef.current = currentTheme?.id ?? null;
 
-  const applyTheme = useCallback(
-    (theme: Theme) => {
-      localStorage.setItem(storageKey, theme.id);
+  const syncTheme = useCallback(
+    (theme: Theme, persist: boolean) => {
+      if (persist) {
+        writeStorageItem(storageKey, theme.id);
+      }
+      const colorScheme = getThemeColorScheme(theme);
       applyManagerTheme(theme);
       try {
         // addons.setConfig alone stopped re-theming the whole manager UI at
@@ -28,25 +37,48 @@ const ThemeSwitcherTool = () => {
       } catch {
         // older managers may not support setOptions at this point
       }
-      applyPreviewTheme(theme.class, storageKey);
+      applyPreviewTheme(theme.class, storageKey, { persist, colorScheme });
+      currentThemeIdRef.current = theme.id;
       setCurrentTheme(theme);
     },
     [api, storageKey]
   );
 
+  const handleThemeChange = useCallback(
+    (theme: Theme) => {
+      syncTheme(theme, true);
+    },
+    [syncTheme]
+  );
+
   useEffect(() => {
-    const handleStorageChange = (e: StorageEvent) => {
-      if (e.key === storageKey && e.newValue) {
-        const theme = themes.find(t => t.id === e.newValue);
-        if (theme) {
-          applyTheme(theme);
-        }
+    if (themes.length < 2) {
+      return;
+    }
+
+    const resync = () => {
+      const nextTheme = getInitialTheme(themes, storageKey, defaultTheme);
+      if (nextTheme.id !== currentThemeIdRef.current) {
+        syncTheme(nextTheme, false);
       }
     };
 
+    const handleStorageChange = (e: StorageEvent) => {
+      if (e.key !== storageKey && e.key !== `${storageKey}-class` && e.key !== null) {
+        return;
+      }
+      resync();
+    };
+
+    resync();
     window.addEventListener('storage', handleStorageChange);
-    return () => window.removeEventListener('storage', handleStorageChange);
-  }, [themes, storageKey, applyTheme]);
+    const unsubscribeColorScheme = subscribeColorScheme(resync);
+
+    return () => {
+      window.removeEventListener('storage', handleStorageChange);
+      unsubscribeColorScheme();
+    };
+  }, [themes, storageKey, defaultTheme, syncTheme]);
 
   if (themes.length < 2 || !currentTheme) {
     return null;
@@ -56,7 +88,7 @@ const ThemeSwitcherTool = () => {
     <ThemeSwitcher
       themes={themes}
       currentTheme={currentTheme}
-      onThemeChange={applyTheme}
+      onThemeChange={handleThemeChange}
       labels={options?.labels}
     />
   );
@@ -74,9 +106,10 @@ if (options && options.themes && options.themes.length >= 2) {
 }
 
 addons.register(ADDON_ID, () => {
+  const managerOptions = getWindowOptions();
   addons.add(TOOL_ID, {
-    type: types.TOOL,
-    title: resolveLabels(getWindowOptions()?.labels).switchTheme,
+    type: managerOptions?.placement === 'right' ? types.TOOLEXTRA : types.TOOL,
+    title: resolveLabels(managerOptions?.labels).switchTheme,
     match: () => true,
     render: () => <ThemeSwitcherTool />
   });

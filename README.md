@@ -14,7 +14,8 @@ A Storybook addon for switching themes. One config in `main.js` — the toolbar 
 
 - **One config, everything in sync** — manager UI, preview iframe and docs pages switch together; no decorators
 - **Smart toolbar UI** — toggle button for 2 themes, dropdown with color indicators for 3+
-- **Persistent** — saves the choice to localStorage, restores it on load (including direct `iframe.html` opens), syncs across tabs
+- **System theme aware** — follows OS `prefers-color-scheme` changes live until the user picks a theme manually, and sets native `color-scheme` on `<html>`
+- **Persistent** — saves manual choices to localStorage, restores them on load (including direct `iframe.html` opens), syncs across tabs
 - **Docs support** — drop-in `DocsContainer` that re-themes documentation pages reactively
 - **TypeScript** — full type definitions included
 
@@ -158,8 +159,9 @@ export const ThemedDocsContainer = ({ children, ...props }) => (
 ```typescript
 interface ThemeSwitcherOptions {
   themes: Theme[];        // at least 2
-  defaultTheme?: string;  // theme id used before the user picks one
+  defaultTheme?: string;  // theme id used before the user picks one (omit to follow OS prefers-color-scheme)
   storageKey?: string;    // localStorage key (default: 'sb-theme-switcher')
+  placement?: 'left' | 'right'; // toolbar section: 'left' (TOOL, default) or 'right' (TOOLEXTRA)
   labels?: {              // toolbar strings, English by default
     switchTheme?: string;   // toggle tooltip, default 'Switch theme'
     selectTheme?: string;   // dropdown tooltip, default 'Select theme'
@@ -195,9 +197,9 @@ function MyComponent() {
 ## How it works
 
 - A preset injects the serialized options into the HTML head of **both** the manager window and the preview iframe (`window.__SB_THEME_SWITCHER_OPTIONS__`), so no manual scripts are needed.
-- Switching a theme: applies the `storybookTheme` to the manager UI, sets `data-theme` on both documents, and stores `<storageKey>` (theme id) + `<storageKey>-class` (css class) in localStorage.
-- On load — including standalone `iframe.html` — the saved theme is restored; if nothing is saved, `defaultTheme` and then the system `prefers-color-scheme` are used.
-- Cross-tab sync via `storage` events, same-tab manager→preview sync via `postMessage`.
+- Switching a theme: applies the `storybookTheme` to the manager UI, sets `data-theme` and `color-scheme` on both documents, and stores `<storageKey>` (theme id) + `<storageKey>-class` (css class) in localStorage.
+- On load — including standalone `iframe.html` — the saved theme is restored; if nothing is saved, `defaultTheme` and then the system `prefers-color-scheme` are used. When neither a saved choice nor `defaultTheme` locks the theme, OS color-scheme changes update manager, preview and docs live without writing to localStorage.
+- Cross-tab sync via `storage` events (including clearing storage), same-tab manager→preview sync via `postMessage`.
 
 ### React component icons
 

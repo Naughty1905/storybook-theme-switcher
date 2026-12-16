@@ -13,10 +13,11 @@ interface SerializableOptions {
   defaultTheme?: string;
   storageKey?: string;
   labels?: Record<string, string>;
+  placement?: string;
 }
 
 export const serializeOptions = (options: SerializableOptions): string | null => {
-  const { themes, defaultTheme, storageKey, labels } = options || {};
+  const { themes, defaultTheme, storageKey, labels, placement } = options || {};
 
   if (!Array.isArray(themes) || themes.length < 2) {
     return null;
@@ -29,7 +30,15 @@ export const serializeOptions = (options: SerializableOptions): string | null =>
     return typeof icon === 'string' ? { ...rest, icon } : rest;
   });
 
-  return JSON.stringify({ themes: safeThemes, defaultTheme, storageKey, labels }).replace(/</g, '\\u003c');
+  const safePlacement = placement === 'left' || placement === 'right' ? placement : undefined;
+
+  return JSON.stringify({
+    themes: safeThemes,
+    defaultTheme,
+    storageKey,
+    labels,
+    placement: safePlacement
+  }).replace(/</g, '\\u003c');
 };
 
 const injectionScript = (options: SerializableOptions): string => {
